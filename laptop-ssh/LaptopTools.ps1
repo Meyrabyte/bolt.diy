@@ -64,7 +64,7 @@ function Get-LaptopStatus {
     $ssid = ''; $signal = ''
     foreach ($l in $wlan) {
         if (-not $ssid -and $l -match '^\s+SSID\s+:\s(.*)$') { $ssid = $Matches[1].Trim() }
-        if (-not $signal -and $l -match '^\s+Signal\s+:\s(.*)$') { $signal = $Matches[1].Trim() }
+        if (-not $signal -and $l -match '^\s+Sign\w*\s+:\s(.*)$') { $signal = $Matches[1].Trim() }
     }
     $ts = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
     $tsIp = 'not installed'
@@ -90,7 +90,9 @@ function Get-LaptopStatus {
 function Start-SystemJob([string]$Name, [string]$Script, [string]$Arguments) {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Script`" $Arguments"
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4)
-    Register-ScheduledTask -TaskName $Name -Action $action -Settings $settings -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Force | Out-Null
+    # SID instead of 'NT AUTHORITY\SYSTEM': that name is translated on some Windows languages
+    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    Register-ScheduledTask -TaskName $Name -Action $action -Settings $settings -Principal $principal -Force | Out-Null
     Start-ScheduledTask -TaskName $Name
 }
 
@@ -168,7 +170,7 @@ function Set-SshKeyOnly {
     for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*Match\s') { $idx = $i; break } }
     if ($idx -lt 0) { $new = $lines + $setting }                 # global settings must come before any Match block
     elseif ($idx -eq 0) { $new = @($setting) + $lines }
-    else { $new = $lines[0..($idx - 1)] + $setting + $lines[$idx..($lines.Count - 1)] }
+    else { $new = @($lines[0..($idx - 1)]) + $setting + @($lines[$idx..($lines.Count - 1)]) }
     Copy-Item $cfg "$cfg.bak" -Force
     Set-Content -Path $cfg -Value $new -Encoding Ascii
     $exe = ((Get-CimInstance Win32_Service -Filter "Name='sshd'").PathName).Trim('"')
