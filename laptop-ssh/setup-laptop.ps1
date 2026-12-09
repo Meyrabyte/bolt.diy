@@ -139,7 +139,13 @@ foreach ($p in @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-
 }
 
 # ---------------------------------------------------------------- 5. power
-Step 5 'Stay awake while plugged in'
+Step 5 'Stay reachable: Wi-Fi reconnects after a restart, awake while plugged in'
+$wlanLine = netsh wlan show interfaces | Where-Object { $_ -match '^\s+Profile\s+:\s' } | Select-Object -First 1
+if ($wlanLine -and $wlanLine -match ':\s(.*)$') {
+    $wlanName = $Matches[1].Trim()
+    netsh wlan set profileparameter name="$wlanName" connectionmode=auto | Out-Null
+    Ok "Wi-Fi '$wlanName' connects automatically, also after a restart (before anyone signs in)"
+} else { Warn 'not on Wi-Fi right now - connect to the network and tick "Connect automatically"' }
 if ($KeepSleep) { Ok 'skipped (-KeepSleep)' }
 else {
     powercfg /change standby-timeout-ac 0 | Out-Null
